@@ -682,3 +682,94 @@ textarea::placeholder { color: #9a919f; }
     scroll-behavior: auto !important;
   }
 }
+
+
+/* =============================================
+   Engine v2 additions: URLs, actions, errors
+   ============================================= */
+
+/* Inline input error (empty / malformed text) */
+.input-error-msg {
+  color: var(--red);
+  font-size: 0.8rem;
+  margin: -10px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input-error-msg:not([hidden])::before { content: '⚠'; }
+
+textarea.input-error {
+  border-color: var(--red) !important;
+  box-shadow: 0 0 0 3px var(--red-bg);
+}
+
+/* Extracted URL list (plain text, never rendered as links) */
+.url-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.url-item {
+  background: var(--bg-panel2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: 10px 12px;
+}
+
+.url-item.url-suspicious { border-left: 3px solid var(--red); }
+.url-item.url-clean      { border-left: 3px solid var(--green); }
+
+.url-item code {
+  display: block;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 0.78rem;
+  color: var(--text-primary);
+  word-break: break-all;
+  background: none;
+}
+
+.url-traits {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.url-traits.url-ok { color: var(--green); }
+
+/* Recommended actions list */
+.action-list {
+  list-style: none;
+  margin-top: 4px;
+}
+
+.action-list li {
+  position: relative;
+  padding-left: 20px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.action-list li::before {
+  content: '→';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Heuristic disclaimer under results */
+.result-disclaimer {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  padding: 10px 14px;
+  background: var(--bg-panel2);
+  border: 1px dashed var(--border-lt);
+  border-radius: var(--radius-xs);
+}
