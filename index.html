@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScamShield — Scam &amp; Phishing Message Analyzer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ===== Header ===== -->
+  <header class="header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon">🛡️</div>
+        <div>
+          <h1 class="brand-name">ScamShield</h1>
+          <p class="brand-tagline">Scam &amp; phishing message analyzer</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <span class="status-dot"></span>
+        <span class="status-text">Local detection engine — no data leaves your browser</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== Main ===== -->
+  <main class="container">
+
+    <!-- Stats strip -->
+    <section class="stats" aria-label="Session statistics">
+      <div class="stat-card">
+        <span class="stat-value" id="statTotal">0</span>
+        <span class="stat-label">Messages analyzed</span>
+      </div>
+      <div class="stat-card stat-green">
+        <span class="stat-value" id="statSafe">0</span>
+        <span class="stat-label">Likely safe</span>
+      </div>
+      <div class="stat-card stat-yellow">
+        <span class="stat-value" id="statCaution">0</span>
+        <span class="stat-label">Suspicious</span>
+      </div>
+      <div class="stat-card stat-red">
+        <span class="stat-value" id="statDanger">0</span>
+        <span class="stat-label">High risk</span>
+      </div>
+    </section>
+
+    <div class="layout">
+
+      <!-- ===== Input panel ===== -->
+      <section class="panel input-panel">
+        <div class="panel-head">
+          <h2>Analyze a message</h2>
+          <span class="panel-badge">SMS · WhatsApp · Email</span>
+        </div>
+
+        <label class="field-label" for="messageInput">Paste the suspicious message below</label>
+        <textarea
+          id="messageInput"
+          rows="8"
+          placeholder="Paste an SMS, WhatsApp message or email content here…"
+          spellcheck="false"
+        ></textarea>
+
+        <div class="field-row">
+          <label class="field-label" for="channelSelect">Channel</label>
+          <select id="channelSelect" class="select">
+            <option value="auto">Auto-detect</option>
+            <option value="sms">SMS</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="email">Email</option>
+          </select>
+        </div>
+
+        <!-- Sample messages -->
+        <div class="samples">
+          <p class="samples-title">Try a sample:</p>
+          <div class="sample-buttons" id="sampleButtons">
+            <button class="btn btn-ghost sample-btn" data-sample="bank">🏦 Bank phishing</button>
+            <button class="btn btn-ghost sample-btn" data-sample="prize">🎁 Prize scam</button>
+            <button class="btn btn-ghost sample-btn" data-sample="delivery">📦 Delivery scam</button>
+            <button class="btn btn-ghost sample-btn" data-sample="safe">✅ Normal message</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary btn-analyze" id="analyzeBtn">🔍 Analyze Message</button>
+          <button class="btn btn-ghost" id="clearBtn">Clear</button>
+        </div>
+      </section>
+
+      <!-- ===== Results panel ===== -->
+      <section class="panel results-panel" id="resultsPanel" aria-live="polite">
+        <div class="panel-head">
+          <h2>Analysis results</h2>
+          <span class="panel-badge" id="resultChannelBadge" hidden></span>
+        </div>
+
+        <!-- Empty state -->
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon">🔎</div>
+          <h3>No analysis yet</h3>
+          <p>Paste a message and hit <strong>Analyze</strong> — or load one of the samples.</p>
+        </div>
+
+        <!-- Result content (filled by script.js) -->
+        <div class="result" id="resultContent" hidden></div>
+      </section>
+
+    </div>
+
+    <!-- ===== How it works ===== -->
+    <section class="panel info-panel">
+      <div class="panel-head">
+        <h2>How ScamShield detects scams</h2>
+        <span class="panel-badge">100% local JavaScript</span>
+      </div>
+      <div class="info-grid">
+        <div class="info-item">
+          <span class="info-icon">🧭</span>
+          <h3>Urgency &amp; pressure</h3>
+          <p>Detects threats, countdowns and panic language designed to make you act fast.</p>
+        </div>
+        <div class="info-item">
+          <span class="info-icon">💳</span>
+          <h3>Financial bait</h3>
+          <p>Flags requests for card numbers, PINs, passwords and payment transfers.</p>
+        </div>
+        <div class="info-item">
+          <span class="info-icon">🔗</span>
+          <h3>Suspicious links</h3>
+          <p>Checks for look-alike domains, IP-address URLs and misleading shortlinks.</p>
+        </div>
+        <div class="info-item">
+          <span class="info-icon">👤</span>
+          <h3>Impersonation</h3>
+          <p>Watches for banks, couriers, government agencies and support desk claims.</p>
+        </div>
+      </div>
+      <p class="disclaimer">
+        ⚠️ ScamShield is a hackathon demo using rule-based heuristics. It is not a guaranteed
+        safety filter — always verify senders through official channels.
+      </p>
+    </section>
+
+  </main>
+
+  <!-- ===== Footer ===== -->
+  <footer class="footer">
+    <div class="container">
+      <p>ScamShield — hackathon MVP · Everything runs locally in your browser.</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
