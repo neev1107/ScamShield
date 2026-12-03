@@ -83,7 +83,18 @@ Looking forward to seeing you! 😊`,
 // Words that indicate the sender is ASKING the recipient to hand something over.
 // Sensitive-info keywords only count strongly when one of these verbs is
 // nearby — this is the main false-positive guard for category B.
-const REQUEST_VERBS = /\b(send|share|provide|enter|confirm|verify|give|reply\s+with|supply|input|update|submit|text\s+us)\b/i;
+// 'reply\w*\s+with' also matches "replying with" (common scam phrasing).
+const REQUEST_VERBS = /\b(send|share|provide|enter|confirm|verify|give|reply\w*\s+with|supply|input|update|submit|text\s+us|bhej\w*)\b/i;
+
+// Verbs that mean TRANSMITTING a secret to the sender. Used for the
+// escalation bonus: no legitimate message asks you to *send* bank codes
+// or card details to another person.
+const TRANSMISSION_VERBS = /\b(send|share|provide|reply\w*|text|whatsapp|forward|bhej\w*)\b/i;
+
+// Bank-issued codes: asking to transmit one is a near-certain scam signal.
+const BANK_CODE_KEYWORDS = /\b(otp|pin|cvv|upi\s?pin|pass\s?code|one[-\s]?time\s?(password|passcode|code)|security\s+code|verification\s+code)\b/i;
+// Financial details: transmitting them is highly suspicious.
+const FINANCIAL_DETAIL_KEYWORDS = /\b(card\s+(number|details)|account\s+(number|details)|bank\s+(details|login)|ifsc|sort\s?code|routing\s+number)\b/i;
 
 // Sensitive credentials scammers harvest.
 const SENSITIVE_KEYWORDS = [
@@ -99,6 +110,7 @@ const SENSITIVE_KEYWORDS = [
   /\b(full\s+)?card\s+number\b/i,
   /\bsort\s?code\b/i,
   /\baccount\s+(number|details)\b/i,
+  /\bifsc\b/i, // INDIA: IFSC requests are common in bank-detail harvesting
   /\bbank\s+(details|login)\b/i,
   /\bsecurity\s+(code|answer)\b/i,
   /\bverification\s+code\b/i,
@@ -144,9 +156,12 @@ const URL_SHORTENERS = /\b(bit\.ly|tinyurl\.com|t\.co|goo\.gl|rb\.gy|ow\.ly|is\.
 const SUSPICIOUS_TLDS = ['zip', 'top', 'xyz', 'click', 'work', 'country', 'gq', 'tk', 'ml', 'cf', 'rest', 'cyou', 'icu'];
 
 // Brand-name tokens used to spot misleading domains (e.g. "paypal.com.secure-login.net").
+// AUDIT FIX: Indian bank/utility tokens added — "icici-secure-login.net"
+// and "sbi-kyc-update.co.in" were previously invisible.
 const DOMAIN_BRAND_TOKENS = ['paypal', 'barclays', 'hsbc', 'lloyds', 'natwest', 'santander',
   'monzo', 'revolut', 'apple', 'microsoft', 'amazon', 'netflix', 'dhl', 'fedex',
-  'royalmail', 'hmrc', 'gov', 'nhs', 'whatsapp', 'facebook', 'instagram', 'hsbcuk'];
+  'royalmail', 'hmrc', 'gov', 'nhs', 'whatsapp', 'facebook', 'instagram', 'hsbcuk',
+  'icici', 'sbi', 'onlinesbi', 'hdfc', 'axis', 'paytm', 'phonepe', 'bescom', 'gpay'];
 
 /* ============================================================
    3. TEXT NORMALISATION
@@ -291,7 +306,12 @@ function classifyURL(url) {
       const domainCore = domain.split('.')[0];
       const brandInHost = DOMAIN_BRAND_TOKENS.find(b => host.includes(b));
       if (brandInHost && !domainCore.includes(brandInHost)) {
-        traits.push({ label: `Brand name "${brandInHost}" is placed outside the real domain — look-alike domain`, weight: 16, severity: 'high' });
+        // Brand in a subdomain position: paypal.com.evil.net. Look-alike.
+        traits.push({ label: `Brand name "${brandInHost}" is placed outside the real domain — look-alike domain`, weight: 30, severity: 'high' });
+      } else if (brandInHost && !TRUSTED_DOMAINS.has(domain)) {
+        // AUDIT FIX: the brand IS the domain core but the domain is not
+        // the official one — "icici-secure-login.net" (official: icicibank.com).
+        traits.push({ label: `Domain mimics a known brand ("${brandInHost}") but is not the official domain`, weight: 20, severity: 'high' });
       }
     }
 
@@ -345,9 +365,18 @@ function detectUrgency(text) {
   // A1. Time pressure: countdowns and explicit deadlines.
   // Stronger forms (final warning, expires today, 24hrs) fire on their own.
   // Weaker forms (immediately, urgent) require contextWords to fire.
-  const strongTimeM = text.match(
-    /expires?\s+(today|now|in\s+\d+)|final\s+warning|last\s+(notice|warning|reminder)|within\s+\d+\s*(hours?|hrs?|days?|minutes?)|\d+\s*(hours?|hrs?)\s+to\s+(respond|reply|verify|claim)|(reply|respond|verify|confirm|pay|act)[^.]{0,40}(by\s+)?(today|tonight|end\s+of\s+day)|(today|tonight)[^.]{0,40}(reply|respond|verify|confirm|pay)|(pay|release|transfer|act|click|approve|claim)[^.]{0,30}\bnow\b/i
-  );
+  // The today/tonight variants need contextWords too — "appointment
+  // confirmed for 5 PM today" must not look like pressure.
+  const strongTimeM = (() => {
+    const m = text.match(
+      /expires?\s+(today|now|in\s+\d+)|final\s+warning|last\s+(notice|warning|reminder)|within\s+\d+\s*(hours?|hrs?|days?|minutes?)|\d+\s*(hours?|hrs?)\s+to\s+(respond|reply|verify|claim)|(reply|respond|verify|confirm|pay|act)[^.]{0,40}\b(by|before)\s+(today|tonight|end\s+of\s+day)|(pay|release|transfer|act|click|approve|claim)[^.]{0,30}\bnow\b/i
+    );
+    if (m) return m;
+    const todayM = text.match(
+      /(reply|respond|verify|confirm|pay|act)[^.]{0,40}(today|tonight)|(today|tonight)[^.]{0,40}(reply|respond|verify|confirm|pay)/i
+    );
+    return todayM && contextWords.test(text) ? todayM : null;
+  })();
   const weakTimeM = text.match(/\b(act\s+now|immediately|urgent(ly)?|right\s+away)\b/i);
   const timeM = strongTimeM || (weakTimeM && contextWords.test(text) ? weakTimeM : null);
 
@@ -360,11 +389,25 @@ function detectUrgency(text) {
     });
   }
 
+  // A1b. Coercive isolation and call-control language. This must be paired
+  // with authority or case/fraud context to avoid flagging ordinary notices.
+  const coerciveIsolation = /\b(do\s+not|don'?t)\s+(disconnect|hang\s+up|leave|end)\b|\bleave\s+your\s+(home|office)\b|\bstay\s+(on|at)\s+(the\s+)?call\b|\bremain\s+(on|inside)\b/i.test(text);
+  const isolationContext = /\b(police|officer|law\s+enforcement|cbi|cyber\s+crime|court|aadhaar|aadhar|financial\s+transactions|investigation|verification)\b/i.test(text);
+  if (coerciveIsolation && isolationContext && !timeM) {
+    out.points += 12;
+    out.reasons.push({
+      name: 'Coercive call isolation',
+      detail: 'The message tells you not to disconnect or leave while a verification or authority claim is pending.',
+      severity: 'high',
+    });
+  }
+
   // A2. Threats: account blocked, legal action, second-person arrest
   //     threats, fines. Bare "arrested" (e.g. in a news message) does NOT
-  //     match — the threat must be aimed at "you".
+  //     match — the threat must be aimed at "you". "block" and "blocked"
+  //     both match ("account block ho jayega" is Hinglish phrasing).
   const threatM = text.match(
-    /account\s+(has\s+been\s+|will\s+be\s+)?(blocked|suspended|closed|terminated|restricted)|(legal\s+(action|notice)|prosecut\w*|fined|penalty\s+charge)|face\s+consequences|permanently\s+clos|you\s+(will\s+be\s+|have\s+been\s+)?(arrested|detained)|arrest\s+(you|your\b)/i
+    /account\s+(has\s+been\s+|will\s+be\s+)?(block(ed)?|suspended|closed|terminated|restricted)|(legal\s+(action|notice)|prosecut\w*|fined|penalty\s+charge)|face\s+consequences|permanently\s+clos|you\s+(will\s+be\s+|have\s+been\s+)?(arrested|detained)|arrest\s+(you|your\b)/i
   );
   if (threatM) {
     out.points += 10;
@@ -418,11 +461,19 @@ function detectUrgency(text) {
 /* ---- B. SENSITIVE INFORMATION REQUESTS ----------------------------- */
 // Strong signal only when a REQUEST VERB and a CREDENTIAL KEYWORD appear
 // in the SAME sentence. "I forgot my password" stays low-risk.
+// AUDIT HARDENING (false-negative fix, tiered by credential type):
+//   - bank-issued codes (OTP/PIN/CVV/UPI PIN): strong = 30, +15 if the
+//     sentence asks you to TRANSMIT the code (share/send/reply) — no
+//     legitimate message ever asks you to send these to someone.
+//   - financial details (card/account/IFSC): strong = 24, +28 on
+//     transmission ("share your card details" is always malicious bait).
+//   - passwords: 18 — "enter your password when prompted" is a normal IT
+//     instruction and must NOT be escalated.
 function detectSensitiveRequests(text) {
   const out = { triggered: false, points: 0, reasons: [] };
   const sentences = splitSentences(text);
-  let strongHits = 0;
-  let weakHits = 0;
+  let bankCodeStrong = 0, finDetailStrong = 0, passwordStrong = 0, weakHits = 0;
+  let transmittedBankCode = false, transmittedFinDetail = false;
   const strongEvidence = [];
 
   for (const s of sentences) {
@@ -436,32 +487,90 @@ function detectSensitiveRequests(text) {
     if (isWarning) continue;
 
     if (REQUEST_VERBS.test(s)) {
-      strongHits++;
-      const kw = SENSITIVE_KEYWORDS.find(re => s.match(re));
-      if (kw) strongEvidence.push(s.slice(0, 90));
+      const isBankCode = BANK_CODE_KEYWORDS.test(s);
+      const isFinDetail = FINANCIAL_DETAIL_KEYWORDS.test(s);
+      const isTransmission = TRANSMISSION_VERBS.test(s);
+      if (isBankCode) {
+        bankCodeStrong++;
+        if (isTransmission) transmittedBankCode = true;
+      } else if (isFinDetail) {
+        finDetailStrong++;
+        if (isTransmission) transmittedFinDetail = true;
+      } else {
+        passwordStrong++;
+      }
+      strongEvidence.push(s.slice(0, 90));
     } else {
       weakHits++;
     }
   }
 
-  if (strongHits > 0) {
-    // A direct request for credentials in the same sentence is the single
-    // strongest individual signal in this engine.
-    out.points += 18;
+  // B2. Cross-sentence harvest: a financial-detail keyword in one
+  // sentence + a transmission instruction anywhere ("Kindly message
+  // them to this number"). Legit messages never combine these.
+  const hasFinDetail = FINANCIAL_DETAIL_KEYWORDS.test(text);
+  const transmitsElsewhere = TRANSMISSION_VERBS.test(text);
+  const crossSentenceHarvest = hasFinDetail && transmitsElsewhere && finDetailStrong === 0;
+
+  if (bankCodeStrong > 0) {
+    out.points += 30;
     out.reasons.push({
-      name: 'Requests sensitive credentials',
-      detail: `Sentence asks you to hand over secrets: "${strongEvidence[0]}…". Legitimate organisations NEVER ask for OTPs, PINs, CVVs or passwords.`,
+      name: 'Requests bank-issued codes',
+      detail: `Sentence asks for an OTP/PIN/CVV/UPI PIN: "${strongEvidence[0]}…". Legitimate organisations NEVER ask you to provide these.`,
       severity: 'high',
     });
-    if (strongHits > 1) {
+    if (transmittedBankCode) {
+      out.points += 15;
+      out.reasons.push({
+        name: 'Bank-code transmission request',
+        detail: 'You are asked to SEND a bank-issued code to someone. No legitimate service ever collects OTPs/PINs this way — this alone marks a message as dangerous.',
+        severity: 'high',
+      });
+    }
+  }
+  if (finDetailStrong > 0 || crossSentenceHarvest) {
+    out.points += 24;
+    out.reasons.push({
+      name: 'Requests financial details',
+      detail: crossSentenceHarvest && finDetailStrong === 0
+        ? 'Mentions card/account/IFSC details together with an instruction to send or message information — a harvesting pattern.'
+        : `Sentence asks for card/account/bank details: "${strongEvidence[0] || 'financial details'}…"`,
+      severity: 'high',
+    });
+    if (transmittedFinDetail) {
+      out.points += 28;
+      out.reasons.push({
+        name: 'Financial-detail transmission request',
+        detail: 'You are asked to SHARE card/account/IFSC details with a third party. Banks and merchants never collect details by message.',
+        severity: 'high',
+      });
+    } else if (crossSentenceHarvest) {
+      out.points += 20;
+      out.reasons.push({
+        name: 'Cross-sentence detail harvest',
+        detail: 'Financial details are referenced in one sentence and a transmission instruction appears in another.',
+        severity: 'high',
+      });
+    }
+    if (finDetailStrong > 1) {
       out.points += 5;
       out.reasons.push({
-        name: 'Multiple credential requests',
-        detail: `${strongHits} separate sentences request sensitive information.`,
+        name: 'Multiple detail requests',
+        detail: `${finDetailStrong} separate sentences request financial information.`,
         severity: 'medium',
       });
     }
-  } else if (weakHits >= 2) {
+  }
+  if (passwordStrong > 0) {
+    // Passwords alone: 18. "Enter your password when prompted" is normal.
+    out.points += 18;
+    out.reasons.push({
+      name: 'Requests a password',
+      detail: `Sentence involves a password request: "${strongEvidence[strongEvidence.length - 1] || ''}…". Verify it comes from a system you initiated.`,
+      severity: 'medium',
+    });
+  }
+  if (bankCodeStrong + finDetailStrong + passwordStrong === 0 && weakHits >= 2) {
     // Credential words present but no clear request verb — weak, weighted low.
     out.points += 6;
     out.reasons.push({
@@ -493,8 +602,10 @@ function detectFinancial(text) {
   }
 
   // C2. Unexpected payment / fee request (handles £, $, €, ₹ and "Rs").
+  //     AUDIT FIX: also matches "customs duty", "customs charge", and
+  //     rupee amounts near a pay/send/transfer verb (any order).
   const payM = text.match(
-    /(processing|customs|release|handling|delivery|admin\w*)\s+fee|pay\s+(a\s+)?(small\s+)?([£$€₹]\s*|rs\.?\s*)?\d|fee\s+of\s+([£$€₹]?\s*|rs\.?\s*)\d+|(send|transfer|wire)\s+(money|[£$€₹]?\s*\d+|rs\.?\s*\d+)/i
+    /(processing|customs|release|handling|delivery|admin\w*)\s+(fee|duty|charge)s?|pay\s+(a\s+)?(small\s+)?([£$€₹]\s*|rs\.?\s*)?\d|fee\s+of\s+([£$€₹]?\s*|rs\.?\s*)\d+|(send|transfer|wire)\s+(money|[£$€₹]?\s*\d+|rs\.?\s*\d+)|(rs\.?\s?[\d,]{3,})[^.]{0,60}\b(send|pay|transfer)\b|(send|pay|transfer)[^.]{0,60}(rs\.?\s?[\d,]{3,})/i
   );
   if (payM) {
     out.points += 12;
@@ -544,7 +655,7 @@ function detectIndiaSpecific(text) {
   // urgency or credential demand.
   const hasUpi = /\bupi\b|(gpay|phonepe|paytm|bhim)\s*(id|number|link)?/i.test(text);
   const upiAction = /\b(collect\s+request|scan\s+(and\s+)?pay|send\s+(money|payment)|pay\s+now|transfer\s+to|deposit|refund|cashback|prize)\b/i.test(text);
-  const upiPressure = /\b(immediately|urgent|within|expire|block|suspend|reward)\b/i.test(text);
+  const upiPressure = /\b(immediately|urgent|within|expire|block|suspend|reward|now|hospital|emergency|deposit)\b/i.test(text);
   if (hasUpi && upiAction && upiPressure) {
     out.points += 18;
     out.reasons.push({
@@ -552,11 +663,13 @@ function detectIndiaSpecific(text) {
       detail: 'Message mentions a UPI collect request or payment link under urgency. Scammers send collect requests and pass them off as "refunds" or "prizes" — accepting debits your account.',
       severity: 'high',
     });
-  } else if (hasUpi && upiAction) {
+  } else if (hasUpi && (upiAction || (upiPressure && /rs\.?|₹|[\d,]{3,}/i.test(text)))) {
+    // Weaker form: UPI mentioned with a money amount under pressure
+    // (e.g. "send it to this UPI ID now") — still notable.
     out.points += 8;
     out.reasons.push({
       name: 'UPI payment request noted',
-      detail: 'Message references a UPI payment action. Verify the recipient is known to you before authorising any UPI collect or QR payment.',
+      detail: 'Message references a UPI payment under pressure. Verify the recipient is known to you before authorising any UPI collect or QR payment.',
       severity: 'medium',
     });
   }
@@ -598,7 +711,10 @@ function detectIndiaSpecific(text) {
   // only flag when UIDAI/income-tax authority is invoked with an action.
   const aadhaarOrPan = /\b(aadhaar|aadhar|uid(ai)?)\b/i.test(text);
   const panCard = /\b(pan\s*(card)?|income\s+tax)\b/i.test(text);
-  const govAction = /\b(link|expire|block|suspend|update|fine|penalty|arrest|notice|urgent|immediately|court|legal)\b/i.test(text);
+  // AUDIT FIX: govAction narrowed to CONSEQUENCE words. "Aadhaar
+  // successfully linked with your bank account" is informational and
+  // must not match (the old list included 'link'/'update').
+  const govAction = /\b(block(ed)?|suspend(ed)?|expire[ds]?|fine|penalty|deactivat\w*|urgent(ly)?|immediately|legal|arrest(ed)?|notice|court|fir|will\s+be)\b/i.test(text);
   if ((aadhaarOrPan || panCard) && govAction) {
     out.points += 22;
     out.reasons.push({
@@ -609,10 +725,14 @@ function detectIndiaSpecific(text) {
   }
 
   // DI-4. Fake electricity disconnection threat.
-  // Requires the utility threat AND a contact/payment demand together.
+  // AUDIT FIX: requires the utility threat AND a disconnection word AND
+  // a PRESSURE marker (tonight/immediately/now/call/whatsapp/officer).
+  // Informational notices ("disconnected if unpaid after 30 days") lack
+  // pressure and must not be flagged.
   const electricityThreat = /\b(electricity|power|bijli|electric\s+(supply|connection|bill))\b/i.test(text);
   const disconnectAction = /\b(disconnect(ed|ion)?|cut\s+off|default|overdue|last\s+(notice|warning)|pay\s+now|call\s+immediately|contact\s+our\s+officer)\b/i.test(text);
-  if (electricityThreat && disconnectAction) {
+  const disconnectPressure = /\b(tonight|today|immediately|now|\d+\s*(hours?|hrs?)|call|contact|whatsapp|officer|number)\b/i.test(text);
+  if (electricityThreat && disconnectAction && disconnectPressure) {
     out.points += 18;
     out.reasons.push({
       name: 'Fake electricity disconnection threat',
@@ -636,8 +756,27 @@ function detectIndiaSpecific(text) {
     });
   }
 
+  // DI-5b. Coercive "law-enforcement verification" variant. This is stricter
+  // than mentioning Aadhaar or police: it requires a law-enforcement claim,
+  // personal financial/Aadhaar context, and instructions to remain isolated
+  // or to comply with verification.
+  const lawEnforcementClaim = /\b(police\s+(officer|authority|department)|law\s+enforcement|cyber\s+crime\s+(police|unit)|cbi\s+(officer|notice)|court\s+(officer|notice))\b/i.test(text);
+  const personalFinancialContext = /\byour\s+(aadhaar|aadhar|account|card|bank|pan)|suspicious\s+financial\s+transactions|linked\s+to\s+.*financial/i.test(text);
+  const forcedIsolation = /\b(do\s+not|don'?t)\s+(disconnect|hang\s+up|leave|end)\b|\bleave\s+your\s+(home|office)\b|\bstay\s+(on|at)\s+(the\s+)?call\b|\bremain\s+(on|inside)\b/i.test(text);
+  const coerciveThreat = /\b(officer\s+will\s+contact\s+you|will\s+be\s+(arrested|detained)|warrant|legal\s+(action|notice)|court\s+case|fir)\b/i.test(text);
+  const informationalGuard = /\b(public\s+safety|public\s+notice|news\s+alert|press\s+release|official\s+announcement|police\s+advisory|were\s+arrested|arrested\s+(two|three|several)\s+suspects)\b/i.test(text);
+  if (lawEnforcementClaim && personalFinancialContext && !informationalGuard &&
+      (forcedIsolation || coerciveThreat)) {
+    out.points += 40;
+    out.reasons.push({
+      name: 'Coercive police or digital-arrest scam',
+      detail: 'Combines a law-enforcement claim with personal Aadhaar or financial allegations and coercive instructions to remain on the call or under control.',
+      severity: 'high',
+    });
+  }
+
   // DI-6. Fake courier / parcel payment request (India-specific brands).
-  const indiaParcel = /\b(india\s?post|delhivery|bluedart|ekart|xpressbees|dtdc)\b/i.test(text);
+  const indiaParcel = /\b(india\s?post|delhivery|bluedart|ekart|xpressbees|dtdc|postmaster)\b/i.test(text);
   const parcelAction = /\b(custom(s)?\s*(duty|fee|charge)|cod|cash\s+on\s+delivery|clearance\s+fee|pay\s+(to\s+)?release|parcel\s+(held|blocked|stuck))\b/i.test(text);
   if (indiaParcel && parcelAction) {
     out.points += 18;
@@ -649,11 +788,15 @@ function detectIndiaSpecific(text) {
   }
 
   // DI-7. Bank account blocking message (Indian banks specifically).
+  // AUDIT FIX: raised 18 → 26 (an Indian-bank block threat plus a verify
+  // demand is a complete scam template on its own). verifyDemand no longer
+  // includes 'visit'/'link' — "card blocked, visit your branch" is a
+  // legitimate notice.
   const indianBank = BRANDS.bankIndia.test(text);
-  const accountBlock = /\b(account\s+(block(ed)?|suspend(ed)?|frozen|deactivat\w+)|block(ed)?\s+account|suspend(ed)?\s+account|will\s+be\s+block(ed)?)\b/i.test(text);
-  const verifyDemand = /\b(kyc|verify|confirm|update|click|visit|link)\b/i.test(text);
+  const accountBlock = /\b(account\s+(block(ed)?|suspend(ed)?|frozen|deactivat\w+)|block(ed)?\s+account|suspend(ed)?\s+account|will\s+be\s+block(ed)?|account\s+block)\b/i.test(text);
+  const verifyDemand = /\b(kyc|verify|confirm|update|click|call)\b/i.test(text);
   if (indianBank && accountBlock && verifyDemand) {
-    out.points += 18;
+    out.points += 26;
     out.reasons.push({
       name: 'Indian bank account block threat',
       detail: 'Claims an Indian bank account will be blocked unless KYC/details are updated via a link. Banks communicate account restrictions through their official app and registered post.',
@@ -739,7 +882,7 @@ function detectLinks(urls) {
     const linkWeight = c.traits.reduce((s, t) => s + t.weight, 0);
     if (linkWeight > worst) worst = linkWeight;
   }
-  out.points = Math.min(25, worst + (suspicious.length - 1) * 4);
+  out.points = Math.min(35, worst + (suspicious.length - 1) * 4);
 
   for (const c of suspicious.slice(0, 4)) {
     const weighted = c.traits.filter(t => t.weight > 0);
@@ -770,6 +913,7 @@ const COMBO_BONUSES = [
   { when: ['impersonation', 'links'], points: 5, reason: { name: 'Brand name + suspicious link', detail: 'A trusted name is used to make a bad link look legitimate.', severity: 'high' } },
   { when: ['links', 'financial'],     points: 8, reason: { name: 'Payment funnelled through a suspicious link', detail: 'Money is requested through a link that fails link checks.', severity: 'high' } },
   { when: ['links', 'sensitive'],     points: 6, reason: { name: 'Credential page likely behind link', detail: 'A suspicious link appears alongside credential requests.', severity: 'medium' } },
+  { when: ['sensitive', 'impersonation'], points: 10, reason: { name: 'Impersonator demands information', detail: 'The message claims to be a trusted organisation while asking for sensitive details — the core phishing pattern.', severity: 'high' } },
   // India-specific combinations.
   { when: ['india', 'urgency'],    points: 10, reason: { name: 'India scam pattern + urgency', detail: 'An India-specific fraud pattern (KYC, UPI, disconnection, digital arrest) is pushed with time pressure.', severity: 'high' } },
   { when: ['india', 'sensitive'],  points: 10, reason: { name: 'India scam pattern + credential request', detail: 'An India-specific fraud pattern is combined with a demand for OTPs, PINs or account details.', severity: 'high' } },

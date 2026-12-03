@@ -39,6 +39,7 @@ t('fake-hmrc-style-aadhaar', 'Your Aadhaar card will be suspended for misuse. Up
 t('qr-scan-scam', 'Congratulations! You won a cashback reward. Scan the QR code below to receive your prize money immediately.', 'high');
 t('india-post-fee', 'India Post: your parcel is held for unpaid customs duty. Pay Rs 499 clearance fee to release the parcel now.', 'high');
 t('kyc-upgrade', 'Dear customer, your KYC is pending. Complete your KYC update or your account will be blocked.', 'high');
+t('coercive-digital-arrest', 'Your Aadhaar number has been linked to suspicious financial transactions. A police officer will contact you. Do not disconnect this call or leave your home until verification is complete.', 'high');
 
 console.log('\n=== FALSE POSITIVES (must be low) ===');
 t('urgent-password-IT', 'Urgent: I can\'t log into the portal — my password reset link expired. Can you verify my account? Also the payment for the licenses is due.', 'low');
@@ -51,6 +52,9 @@ t('aadhaar-chat', 'I need to bring my Aadhaar card to the office for the new ID.
 t('courier-chat', 'Your BlueDart shipment should arrive today, the guy will call before delivery.', 'low');
 t('kyc-office', 'HR asked me to complete my KYC paperwork in the office portal.', 'low');
 t('do-not-share-otp', 'Reminder from your bank: do not share your OTP or UPI PIN with anyone.', 'low');
+t('legitimate-aadhaar-update', 'Your Aadhaar details can be updated through the official UIDAI website or an authorized Aadhaar enrolment centre.', 'low');
+t('legitimate-police-announcement', 'Police issued a public safety advisory asking residents to report suspicious calls and never share OTPs or banking passwords.', 'low');
+t('neutral-financial-transactions', 'My bank statement lists several financial transactions from last month, but no suspicious activity was reported.', 'low');
 
 console.log('\n=== RISK BAND BOUNDARIES ===');
 const bands = [
