@@ -212,20 +212,25 @@ async function analyze({ text, localSummary, channel }) {
   };
 
   // Timeout wrapper: never let a hung call block the user beyond the budget.
-  const withTimeout = (fn) => Promise.race([
+  const withTimeout = (fn, ms) => Promise.race([
     fn(),
     new Promise((_, rej) =>
-      setTimeout(() => { const e = new Error('Gemini request timed out'); e.status = 504; rej(e); },
-        config.geminiTimeoutMs)),
+      setTimeout(() => { const e = new Error('Gemini request timed out'); e.status = 504; rej(e); }, ms)),
   ]);
 
-  // One retry on transient failure (network/5xx), 1s backoff.
+  // Budget-aware retry: in serverless (Vercel, maxDuration 30s) the whole
+  // request must finish before the function is killed. Only retry when
+  // there is time left for a second full attempt.
+  const started = Date.now();
   try {
-    return await withTimeout(callOnce);
+    return await withTimeout(callOnce, config.geminiTimeoutMs);
   } catch (first) {
     if (first.status === 503 || first.status === 504) throw first; // no point retrying config/timeout
+    const elapsed = Date.now() - started;
+    const remaining = config.geminiTimeoutMs + 1000 - elapsed; // +1s backoff budget
+    if (remaining < 8000) throw first; // not enough budget for a retry
     await sleep(1000);
-    return await withTimeout(callOnce);
+    return await withTimeout(callOnce, Math.min(config.geminiTimeoutMs, remaining - 1000));
   }
 }
 

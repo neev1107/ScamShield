@@ -54,7 +54,10 @@ function validateBody(body) {
 
 /* ---------- AI analyze endpoint ---------- */
 app.post('/api/ai-analyze', (req, res) => {
-  const ip = req.ip || 'unknown';
+  // Behind Vercel's edge, req.ip is the edge connection — derive the real
+  // client IP from x-forwarded-for so the rate limiter buckets per visitor.
+  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+          || req.ip || 'unknown';
   const rl = limiter.allow(ip);
   if (!rl.ok) {
     res.set('Retry-After', String(rl.retryAfterSec));
@@ -79,10 +82,31 @@ app.post('/api/ai-analyze', (req, res) => {
     });
 });
 
-/* ---------- Static frontend (existing app, unchanged) ---------- */
-app.use(express.static(path.join(__dirname, '..')));
+/* ---------- Static frontend ----------
+ * Allow-list only: never serve server sources, node_modules, tests or
+ * dotfiles. On Vercel the CDN serves these files before any rewrite;
+ * this list matters for local runs.
+ */
+const PUBLIC_FILES = new Set(['index.html', 'style.css', 'script.js', 'reconcile.js', 'ai-bridge.js']);
+app.use((req, res, next) => {
+  if (req.method === 'GET' && PUBLIC_FILES.has(req.path.replace(/^\//, ''))) {
+    res.sendFile(req.path, { root: path.join(__dirname, '..') });
+    return;
+  }
+  if (req.method === 'GET' && req.path === '/') {
+    res.sendFile('index.html', { root: path.join(__dirname, '..') });
+    return;
+  }
+  next();
+});
 
 const PORT = config.port;
-app.listen(PORT, () => {
-  console.log(`ScamShield server: http://localhost:${PORT}  (AI ${config.aiEnabled ? 'ENABLED' : 'disabled — no key'})`);
-});
+if (require.main === module) {
+  // Local development only: `npm start`. On Vercel the app is imported by
+  // api/index.js as a serverless function and listen() must NOT run.
+  app.listen(PORT, () => {
+    console.log(`ScamShield server: http://localhost:${PORT}  (AI ${config.aiEnabled ? 'ENABLED' : 'disabled — no key'})`);
+  });
+}
+
+module.exports = app;
