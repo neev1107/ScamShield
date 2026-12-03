@@ -1,0 +1,15 @@
+# ===== Secrets — NEVER commit =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===== Dependencies =====
+node_modules/
+
+# ===== Logs & OS junk =====
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

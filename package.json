@@ -1,0 +1,19 @@
+{
+  "name": "scamshield",
+  "version": "1.0.0",
+  "description": "Hybrid scam/phishing message analyzer — local rules + Gemini AI",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node test-engine.js && node test-reconcile.js && node test-server.js",
+    "test:local": "node test-engine.js",
+    "test:server": "node test-server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@google/genai": "^1.9.0",
+    "dotenv": "^17.2.0",
+    "express": "^5.1.0"
+  }
+}
