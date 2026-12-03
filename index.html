@@ -18,9 +18,9 @@
           <p class="brand-tagline">Scam &amp; phishing message analyzer</p>
         </div>
       </div>
-      <div class="header-status">
+      <div class="header-status" id="headerStatus">
         <span class="status-dot"></span>
-        <span class="status-text">Local detection engine — no data leaves your browser</span>
+        <span class="status-text" id="headerStatusText">Local detection engine — no data leaves your browser</span>
       </div>
     </div>
   </header>
@@ -89,6 +89,13 @@
           </div>
         </div>
 
+        <!-- Analysis mode: Private (local only) vs AI-Assisted -->
+        <div class="mode-toggle" role="group" aria-label="Analysis mode">
+          <span class="mode-toggle-label">Mode</span>
+          <button type="button" class="mode-btn" id="modePrivate" title="All analysis stays in your browser — zero network calls">🔒 Private</button>
+          <button type="button" class="mode-btn" id="modeAI" title="Adds Gemini contextual AI analysis">✨ AI-Assisted</button>
+        </div>
+
         <div class="actions">
           <button class="btn btn-primary btn-analyze" id="analyzeBtn">🔍 Analyze Message</button>
           <button class="btn btn-ghost" id="clearBtn">Clear</button>
@@ -111,6 +118,9 @@
 
         <!-- Result content (filled by script.js) -->
         <div class="result" id="resultContent" hidden></div>
+
+        <!-- AI result (filled by ai-bridge.js — only in AI-Assisted mode) -->
+        <div class="result ai-result" id="aiResultContent" hidden></div>
       </section>
 
     </div>
@@ -158,6 +168,30 @@
     </div>
   </footer>
 
+  <!-- ===== AI consent overlay (shown once before enabling AI mode) ===== -->
+  <div class="consent-overlay" id="consentOverlay" hidden>
+    <div class="consent-card">
+      <h3>✨ Enable AI-Assisted mode?</h3>
+      <p>
+        In this mode, when you click <strong>Analyze</strong>, the message text and a summary of
+        the local rule findings are sent to the <strong>ScamShield server</strong>, which forwards
+        them to <strong>Google Gemini</strong> for contextual analysis.
+      </p>
+      <ul>
+        <li>🔒 <strong>Private mode</strong> (default) never sends anything — analysis stays in your browser.</li>
+        <li>The message is <strong>not stored</strong> by the server.</li>
+        <li>Links inside the message are never opened or fetched.</li>
+        <li>You can switch back to Private mode at any time.</li>
+      </ul>
+      <div class="consent-actions">
+        <button type="button" class="btn btn-primary" id="consentYes">Enable AI Mode</button>
+        <button type="button" class="btn btn-ghost" id="consentNo">Stay Private</button>
+      </div>
+    </div>
+  </div>
+
   <script src="script.js"></script>
+  <script src="reconcile.js"></script>
+  <script src="ai-bridge.js"></script>
 </body>
 </html>

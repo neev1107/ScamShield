@@ -1172,6 +1172,13 @@ function runAnalysis() {
     resultChannelBadge.textContent = channelLabels[channel] || channel;
     resultChannelBadge.hidden = false;
 
+    // --- Gemini AI hook (Phase: hybrid integration) ---
+    // No-op unless AI-Assisted mode is on; Private mode is byte-identical
+    // to the original behaviour (no network activity at all).
+    if (typeof window !== 'undefined' && window.__scamshieldAI && window.__scamshieldAI.isEnabled()) {
+      window.__scamshieldAI.analyze(text, result, channel);
+    }
+
     // 6. Restore the button.
     analyzeBtn.disabled = false;
     analyzeBtn.innerHTML = '🔍 Analyze Message';
